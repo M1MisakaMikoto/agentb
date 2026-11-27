@@ -3,30 +3,49 @@ from typing import Optional
 from .registry import ToolRegistry, ToolDefinition
 
 
+def _parse_kb_id(tool_args: dict) -> Optional[int]:
+    """兼容 kb_id（单值）和旧的 kb_ids（列表）两种参数名。"""
+    kb_id_raw = tool_args.get("kb_id")
+    if kb_id_raw in (None, ""):
+        kb_ids_raw = tool_args.get("kb_ids")
+        if isinstance(kb_ids_raw, (list, tuple)):
+            kb_id_raw = kb_ids_raw[0] if kb_ids_raw else None
+        else:
+            kb_id_raw = kb_ids_raw
+    if kb_id_raw in (None, ""):
+        return None
+    try:
+        return int(kb_id_raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"kb_id 需为整数：{kb_id_raw!r}") from exc
+
+
 def execute_rag_search(tool_args: dict) -> dict:
     """执行 rag_search 工具，直接调用 RAG service 层完成知识库语义检索。"""
     query = tool_args.get("query")
     if not query:
         return {"result": None, "error": "缺少 query 参数"}
 
-    kb_ids_raw = tool_args.get("kb_ids")
-    top_k: int = int(tool_args.get("top_k", 5))
-    min_score: float = float(tool_args.get("min_score", 0.0))
+    try:
+        top_k = int(tool_args.get("top_k", 5) or 5)
+    except (TypeError, ValueError):
+        return {"result": None, "error": "top_k 需为整数"}
+    try:
+        min_score = float(tool_args.get("min_score", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return {"result": None, "error": "min_score 需为 0~1 的数字"}
+    try:
+        kb_id = _parse_kb_id(tool_args)
+    except ValueError as exc:
+        return {"result": None, "error": str(exc)}
 
     try:
         from rag.service.RAG_service import RAG_service
         from rag.tool_schema import RAGSearchRequest
 
-        kb_ids: Optional[list] = None
-        if kb_ids_raw:
-            if isinstance(kb_ids_raw, list):
-                kb_ids = [int(x) for x in kb_ids_raw]
-            else:
-                kb_ids = [int(kb_ids_raw)]
-
         request = RAGSearchRequest(
             query=query,
-            kb_ids=kb_ids,
+            kb_id=kb_id,
             top_k=top_k,
             min_score=min_score,
         )
@@ -40,7 +59,7 @@ def execute_rag_search(tool_args: dict) -> dict:
         if response.error:
             return {"result": None, "error": response.error.message}
 
-        chunks = response.chunks or []
+        chunks = response.items or []
         if not chunks:
             return {"result": "知识库中未找到相关内容。", "error": None}
 
@@ -70,7 +89,7 @@ def register_rag_tools() -> None:
         ToolDefinition(
             name="rag_search",
             description="在知识库中进行语义检索，返回与查询最相关的文档片段",
-            params="query(必填), kb_ids(知识库ID列表，可选), top_k(返回条数，默认5), min_score(最低相关度，默认0.0)",
+            params="query(必填), kb_id(知识库ID，可选), top_k(返回条数，默认5), min_score(最低相关度，默认0.0)",
             category="rag",
             executor=execute_rag_search,
         )

@@ -132,7 +132,7 @@ ALL_TOOLS = {
     "rag_search": {
         "name": "rag_search",
         "description": "在知识库中进行语义检索",
-        "params": 'rag_search:{"query":"(查询内容)","kb_ids":"(知识库ID列表，本参数可不填)","top_k":"(返回条数，本参数可不填)","min_score":"(最低相关度，本参数可不填)"}'
+        "params": 'rag_search:{"query":"(查询内容)","kb_id":"(知识库ID，本参数可不填)","top_k":"(返回条数，本参数可不填)","min_score":"(最低相关度，本参数可不填)"}'
     },
     "skill": {
         "name": "skill",

@@ -141,8 +141,8 @@ async def run_rag_search_test(
 
         print_step(3, "Creating RAG search conversation...", Colors.CYAN)
         question = (
-            f"Use the RAG search tool to search knowledge base {kb_id} "
-            "for product information and summarize the matching documents."
+            f"Use the rag_search tool with kb_id={kb_id} to search for product "
+            "information and summarize the matching documents."
         )
         conversation = await api.create_conversation(session_id, question)
         if not conversation.get("success"):
@@ -176,10 +176,25 @@ async def run_rag_search_test(
         result.response_text = extract_response_text(final)
 
         rag_tools = {"rag_search", "knowledge_search", "search_knowledge"}
+        rag_results = [
+            entry for entry in result.tool_results if entry.get("tool_name") in rag_tools
+        ]
         if not any(tool in rag_tools for tool in result.tool_calls):
             result.errors.append(
                 f"RAG search tool was not called; tools={result.tool_calls}"
             )
+        elif not rag_results:
+            result.errors.append(
+                f"RAG search tool produced no tool_res; tools={result.tool_calls}"
+            )
+        else:
+            success_results = [entry for entry in rag_results if entry.get("success")]
+            if not success_results:
+                result.errors.append(
+                    f"RAG search failed: {[entry.get('error') for entry in rag_results]}"
+                )
+            elif not any("命中" in str(entry.get("result") or "") for entry in success_results):
+                result.errors.append("RAG search returned no hits")
         if not result.response_text:
             result.errors.append("No response text found")
         if not result.errors:

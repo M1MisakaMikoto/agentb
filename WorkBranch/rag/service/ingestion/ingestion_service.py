@@ -56,8 +56,8 @@ class IngestionService:
             self.embedding_engine = DummyEmbeddingEngine()
         else:
             self.embedding_engine = OllamaEmbeddingEngine(
-                base_url="http://127.0.0.1:11434",
-                model="bge-m3:latest",
+                base_url=os.getenv("AGENTB_EMBEDDING_BASE_URL", "http://127.0.0.1:11434"),
+                model=os.getenv("AGENTB_EMBEDDING_MODEL", "bge-m3:latest"),
             )
 
     def _storage_abs(self, storage_key: str) -> Path:
