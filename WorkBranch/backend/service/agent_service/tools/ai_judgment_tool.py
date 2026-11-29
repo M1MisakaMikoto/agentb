@@ -125,6 +125,7 @@ def execute_submit_ai_judgment_issue(
             - facilityName: 设施名称 (必需)
             - title: 问题标题 (必需)
             - description: 问题描述 (可选)
+            - maintenanceId: 关联养护问题ID (可选，用于管养完成后回填状态)
         message_context: 消息上下文
 
     Returns:
@@ -136,6 +137,7 @@ def execute_submit_ai_judgment_issue(
     facility_name = tool_args.get("facilityName")
     title = tool_args.get("title")
     description = tool_args.get("description", "")
+    maintenance_id = tool_args.get("maintenanceId")
 
     # 参数校验
     if not region_id:
@@ -161,13 +163,15 @@ def execute_submit_ai_judgment_issue(
     }
     if description:
         request_body["description"] = description
+    if maintenance_id is not None and str(maintenance_id).strip().lower() not in ("", "none", "null"):
+        request_body["maintenanceId"] = maintenance_id
 
     # 构建 URL
     url = f"{api_url}/v1/ai-judgment/issues"
 
     logger.info(f"[AI 研判] 提交问题: {title}")
     logger.info(f"[AI 研判] 设施: {facility_name} (ID: {facility_id})")
-    logger.info(f"[AI 研判] regionId: {region_id}")
+    logger.info(f"[AI 研判] regionId: {region_id}, maintenanceId: {maintenance_id}")
     logger.info(f"[AI 研判] URL: {url} (来源: {config_source})")
 
     # 发送请求
@@ -215,7 +219,7 @@ def register_ai_judgment_tools():
         ToolDefinition(
             name="submit_ai_judgment_issue",
             description="提交 AI 研判问题 - 将设施问题提交到 AI 研判系统进行分析。返回工单ID、区域、状态等信息。",
-            params='submit_ai_judgment_issue:{"regionId":"(区域ID，必填)","facilityId":"(设施ID，必填)","facilityName":"(设施名称，必填)","title":"(问题标题，必填)","description":"(问题描述，可选)"}',
+            params='submit_ai_judgment_issue:{"regionId":"(区域ID，必填)","facilityId":"(设施ID，必填)","facilityName":"(设施名称，必填)","title":"(问题标题，必填)","description":"(问题描述，可选)","maintenanceId":"(关联养护问题ID，可选；元数据有则原样传入)"}',
             category="ai_judgment",
             executor=execute_submit_ai_judgment_issue
         ),

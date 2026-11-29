@@ -211,6 +211,7 @@ def submit_ai_judgment_issue(
     title: Annotated[str, Field(description="问题标题（必填）")],
     regionId: Annotated[str, Field(description="区域ID（必填）")],
     description: Annotated[Optional[str], Field(description="问题描述（可选）")] = None,
+    maintenanceId: Annotated[Optional[int], Field(description="关联养护问题ID（可选，用于管养完成后回填状态）")] = None,
 ) -> Dict[str, Any]:
     """提交 AI 研判问题。"""
     args: Dict[str, Any] = {
@@ -221,6 +222,8 @@ def submit_ai_judgment_issue(
     }
     if description is not None:
         args["description"] = description
+    if maintenanceId is not None:
+        args["maintenanceId"] = maintenanceId
     return execute_submit_ai_judgment_issue(args)
 
 
