@@ -371,6 +371,7 @@ def build_initial_state(
         "last_tool_success": None,
         "last_tool_error": None,
         "invalid_tool_retry_count": 0,
+        "decision_error_count": 0,
         "todos": list(todo_state.todos),
         "current_todo_index": todo_state.doingIdx,
         "current_todo_goal": None,

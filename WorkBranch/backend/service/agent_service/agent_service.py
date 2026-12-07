@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from datetime import datetime
 
+from langgraph.errors import GraphRecursionError
+
 from core.logging import bind_ctx
 from .service import WorkspaceService
 from .service.intent_analysis_service import IntentAnalysisService, get_intent_analysis_service
@@ -43,6 +45,22 @@ class Conversation:
     result: Optional[dict] = None
     error: Optional[str] = None
     messages: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def _public_agent_error(exc: Exception) -> tuple[str, dict]:
+    if isinstance(exc, GraphRecursionError):
+        return (
+            "任务执行步骤超过安全上限，系统已停止继续重试。"
+            "请检查模型输出格式或缩小任务范围后重试。",
+            {
+                "error_code": "AGENT_RECURSION_LIMIT",
+                "retryable": False,
+            },
+        )
+    return str(exc), {
+        "error_code": "AGENT_EXECUTION_ERROR",
+        "retryable": False,
+    }
 
 
 class _CancellableLLMServiceProxy:
@@ -582,17 +600,31 @@ class AgentService:
             try:
                 result = await loop.run_in_executor(None, run_with_config)
             except Exception as exc:
-                send_message(str(exc), SegmentType.ERROR, {"message_id": message_id, "error": str(exc)})
+                public_error, error_metadata = _public_agent_error(exc)
+                send_message(
+                    public_error,
+                    SegmentType.ERROR,
+                    {
+                        "message_id": message_id,
+                        **error_metadata,
+                    },
+                )
                 self._log_agent_event(
                     "ERROR",
                     "agent.run.failed",
                     "agent run failed",
                     conversation_id=conversation_id,
                     workspace_id=workspace_id,
-                    extra={"session_id": session_id, "message_id": message_id, "error": str(exc)},
+                    extra={
+                        "session_id": session_id,
+                        "message_id": message_id,
+                        "error": str(exc),
+                        "error_type": type(exc).__name__,
+                        **error_metadata,
+                    },
                     exception="".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
                 )
-                raise
+                raise RuntimeError(public_error) from exc
 
             if conv:
                 conv.result = result

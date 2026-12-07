@@ -133,6 +133,7 @@ class AgentState(TypedDict):
     tool_records: Optional[List[dict]]
     parse_error: Optional[str]
     parse_error_raw: Optional[str]
+    decision_error_count: Optional[int]
     closur_feedback: Optional[str]
     acting_failures: Optional[List[dict]]
     closure_rounds: Optional[int]

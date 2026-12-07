@@ -5,6 +5,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from langgraph.errors import GraphRecursionError
+
 
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, BACKEND_DIR)
@@ -28,7 +30,8 @@ from service.agent_service.graph.v4.prompt import (
     build_tagged_prompt,
     format_tool_records,
 )
-from service.agent_service.graph.v4.reasoning import create_reasoning_node
+from service.agent_service.graph.v4.reasoning import create_reasoning_node, route_after_reasoning
+from service.agent_service.agent_service import _public_agent_error
 from service.agent_service.tools.document_tools import (
     _build_pandoc_read_result,
     execute_document,
@@ -90,6 +93,24 @@ class ReasoningNodeTest(unittest.TestCase):
         self.assertIn("json_syntax", result["parse_error"])
         self.assertIn("这不是 JSON", result["parse_error"])
 
+    @patch("service.agent_service.service.llm_service.FastLLMService")
+    def test_parse_error_budget_survives_state_graph(self, fast_cls):
+        fast_cls.return_value.chat.return_value = "return valid JSON"
+        graph = build_v4_graph(
+            llm_service=_ResponseLLM("not valid json"),
+            settings_service=None,
+            message_context=None,
+        )
+
+        out = graph.invoke(_base_state(), config={"recursion_limit": 12})
+
+        self.assertEqual(out["decision_error_count"], 3)
+        self.assertIn("解析连续失败", out["final_reply"])
+
+    def test_missing_route_target_is_rejected(self):
+        with self.assertRaisesRegex(AssertionError, "invalid reasoning route target"):
+            route_after_reasoning({})
+
     def test_malformed_outer_json_with_nested_text_retries_inside_reasoning(self):
         raw = (
             '{"type":"text","content": broken '
@@ -126,6 +147,18 @@ class ReasoningNodeTest(unittest.TestCase):
         self.assertEqual(result["_route_target"], "finalize")
         self.assertIn("解析连续失败", result["pending_final_text"])
         self.assertIn('{"bad"', result["pending_final_text"])
+
+
+class AgentErrorBoundaryTest(unittest.TestCase):
+    def test_graph_recursion_error_is_mapped_to_business_error(self):
+        public_error, metadata = _public_agent_error(
+            GraphRecursionError("Recursion limit of 90 reached")
+        )
+
+        self.assertIn("超过安全上限", public_error)
+        self.assertNotIn("Recursion limit", public_error)
+        self.assertEqual(metadata["error_code"], "AGENT_RECURSION_LIMIT")
+        self.assertFalse(metadata["retryable"])
 
 
 class ActingNodeTest(unittest.TestCase):

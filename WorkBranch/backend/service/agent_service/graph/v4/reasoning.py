@@ -56,9 +56,9 @@ def _fastllm_correction_guidance(
         return ""
 
 
-def _terminal_update(text: str, state: AgentState) -> dict:
+def _terminal_update(text: str, state: AgentState, **extra_updates) -> dict:
     """异常终止：设置待定最终文本，路由 finalize（跳过 closuring）。"""
-    return {
+    update = {
         "pending_final_text": text,
         "final_reply": text,
         "has_tool_use": False,
@@ -70,6 +70,8 @@ def _terminal_update(text: str, state: AgentState) -> dict:
         "closur_feedback": None,
         "_route_target": "finalize",
     }
+    update.update(extra_updates)
+    return update
 
 
 def _detect_tool_failure_loop(tool_records: list[dict]) -> Optional[tuple[str, int]]:
@@ -223,7 +225,11 @@ def create_reasoning_node(llm_service=None, settings_service=None, message_conte
             decision_error_count += 1
             if decision_error_count >= MAX_DECISION_RETRIES:
                 text = fixed_parse_failure_text(f"LLM 调用失败: {e}", raw_response)
-                return _terminal_update(text, state)
+                return _terminal_update(
+                    text,
+                    state,
+                    decision_error_count=decision_error_count,
+                )
             return {
                 "decision_error_count": decision_error_count,
                 "parse_error": f"类别: llm_call\n说明: {e}\n原文: {raw_response}",
@@ -240,7 +246,11 @@ def create_reasoning_node(llm_service=None, settings_service=None, message_conte
             decision_error_count += 1
             if decision_error_count >= MAX_DECISION_RETRIES:
                 text = fixed_parse_failure_text(f"[{e.category}] {e}", raw_response)
-                return _terminal_update(text, state)
+                return _terminal_update(
+                    text,
+                    state,
+                    decision_error_count=decision_error_count,
+                )
             guidance = _fastllm_correction_guidance(
                 raw_response, f"[{e.category}] {e}", [], settings_service
             )
@@ -260,7 +270,11 @@ def create_reasoning_node(llm_service=None, settings_service=None, message_conte
             issue_text = "；".join(issues)
             if decision_error_count >= MAX_DECISION_RETRIES:
                 text = fixed_parse_failure_text(f"语义校验失败: {issue_text}", raw_response)
-                return _terminal_update(text, state)
+                return _terminal_update(
+                    text,
+                    state,
+                    decision_error_count=decision_error_count,
+                )
             guidance = _fastllm_correction_guidance(
                 raw_response, issue_text, allowed_tools, settings_service
             )
@@ -316,4 +330,8 @@ def _closuring_enabled(settings_service) -> bool:
 
 def route_after_reasoning(state: AgentState) -> str:
     """reasoning 路由：读 _route_target。"""
-    return state.get("_route_target") or "reasoning"
+    route_target = state.get("_route_target")
+    assert route_target in {"acting", "closuring", "finalize", "done", "reasoning"}, (
+        f"invalid reasoning route target: {route_target!r}"
+    )
+    return route_target
