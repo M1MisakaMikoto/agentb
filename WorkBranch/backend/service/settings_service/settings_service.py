@@ -67,7 +67,7 @@ DEFAULT_SETTINGS = {
         "supports_vision": True,
         "vision_input_mode": "url",
         "reject_image_when_unsupported": True,
-        "structured_output": "json_object",
+        "structured_output": "json_schema",
         "fast_model": "qwen3-vl-flash",
         "fast_context_window": 262144,
         "fast_temperature": 0.3,
