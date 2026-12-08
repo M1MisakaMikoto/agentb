@@ -29,7 +29,8 @@ python-pptx>=1.0.0
 beautifulsoup4>=4.12.0
 lxml>=5.0.0
 pymupdf4llm>=0.0.17
-mcp>=0.0.9
+# mcp.server.fastmcp uses the MCP 1.x API; MCP 2.x renamed/removed it.
+mcp==1.27.0
 jieba>=0.42
 sqlite-vec>=0.1.6
 openpyxl>=3.1.0
