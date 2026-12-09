@@ -8,7 +8,7 @@ AgentB 是一个多会话 AI Agent 后端服务：提供会话/对话管理（SS
 - 工作区 / 计划 / 设置：按 `workspace_id` 管理文件，读写计划，动态读取/局部更新配置（敏感字段自动脱敏）。
 - RAG：知识库、分类树、文档上传/检索/读取，异步入库与删除任务。
 - 技能（skill）系统：非通用指导（地区数据库规则、报告格式模板等）以 `skills/<name>/SKILL.md` 落盘，agent 通过 `skill` 工具的 list/read 主动读取；区域落地只替换目录，不改代码。
-- 上游工具 MCP 化：报告上传、巡查记录、AI 研判四类上游工具由项目内自建的 MCP 服务（`WorkBranch/mcp_servers/upstream_tools`）提供，配置由该服务自身管理；MCP 不可用时启动告警、工具不进入协议、调用失败重复告警（详见 [deploy/接入报告.md](deploy/接入报告.md)）。
+- 上游工具 MCP 化：报告上传、巡查记录、AI 研判四类上游工具由项目内自建的 MCP 服务（`WorkBranch/mcp_servers/upstream_tools`）提供，业务上游配置与 AgentB 共用 `setting.json`；MCP 不可用时启动告警、工具不进入协议、调用失败重复告警（详见 [deploy/接入报告.md](deploy/接入报告.md)）。
 - API 演示前端：覆盖全部接口的调用演示页，部署后浏览器直接打开即可试用，零构建、由后端托管于 `/frontend`。
 - 多实例部署：Nginx 一致性哈希路由 + Redis 会话归属租约（详见 [deploy/README.md](deploy/README.md)）。
 
@@ -169,11 +169,11 @@ python3 -m venv .venv
 ```
 
 3. 配置：`cp .env.example .env`，修改 `MYSQL_*` 与 `LLM_*`。
-4. 准备上游工具 MCP 服务的区域配置（**必做**）：复制 `WorkBranch/mcp_servers/upstream_tools/config.example.json` 并替换三个上游系统地址与巡查回写密钥，例如放到 `/etc/agentb/mcp_upstream_tools.json`；配置文件格式与字段见 [deploy/接入报告.md](deploy/接入报告.md) 第五节。
+4. 准备统一 `setting.json`（**必做**）：填写三个上游系统地址、超时与巡查回写密钥，例如放到 `/etc/agentb/setting.json`；配置结构与字段见 [deploy/接入报告.md](deploy/接入报告.md) 第五节。
 5. 一键启动三个进程（上游工具 MCP 服务 + RAG worker + API）：
 
 ```bash
-AGENTB_MCP_UPSTREAM_CONFIG=/etc/agentb/mcp_upstream_tools.json \
+AGENTB_SETTING_FILE=/etc/agentb/setting.json \
     bash deploy/bare-metal/start-all.sh
 ```
 
@@ -218,7 +218,7 @@ AGENTB_MCP_UPSTREAM_CONFIG=/etc/agentb/mcp_upstream_tools.json \
 - `agent_tools`：SQL 数据库连接、PDF 解析、外部 API 地址等。
 - `agent_tools.skills.dir`：技能目录（默认 `skills`，相对 `WorkBranch`），区域落地替换该目录即可。
 - `agent_tools.mcp.upstream_tools`：上游工具 MCP 服务地址与超时（`url` / `timeout_seconds` / `probe_timeout_seconds`）。
-- 上游系统地址与密钥不再放在 `setting.json`：改由 MCP 服务自身的 `config.json`（`AGENTB_MCP_UPSTREAM_CONFIG`）与 `AGENTB_MCP_*` 环境变量管理。
+- 上游系统地址、超时和巡查密钥统一放在 `setting.json` 的 `agent_tools.mcp.upstream_tools.upstreams`；后端和 MCP 服务只读加载同一个 `AGENTB_SETTING_FILE`。
 
 非空环境变量（如 `LLM_*`）优先于 setting.json 中的对应值。
 

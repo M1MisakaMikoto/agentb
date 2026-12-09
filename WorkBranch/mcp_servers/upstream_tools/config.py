@@ -1,11 +1,4 @@
-"""上游工具 MCP 服务自身的配置管理。
-
-该服务不读取后端的 settings 服务，配置只来自本服务自己的配置文件与环境变量：
-
-- 配置文件：默认与本模块同目录的 config.json，可用环境变量 AGENTB_MCP_UPSTREAM_CONFIG 指定；
-- 环境变量覆盖：见 _ENV_OVERRIDES（密钥等敏感项建议用环境变量注入）；
-- 配置缺项直接报错，不做静默兜底。
-"""
+"""Upstream MCP tool configuration loaded from the shared setting.json."""
 
 from __future__ import annotations
 
@@ -14,10 +7,18 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
-CONFIG_FILE_ENV = "AGENTB_MCP_UPSTREAM_CONFIG"
-DEFAULT_CONFIG_FILE = Path(__file__).resolve().parent / "config.json"
 
-# MCP 工具名 -> 配置段名
+SETTING_FILE_ENV = "AGENTB_SETTING_FILE"
+# Backward-compatible import name for tests and external callers.
+CONFIG_FILE_ENV = SETTING_FILE_ENV
+DEFAULT_SETTING_FILE = Path(__file__).resolve().parents[3] / "setting.json"
+UPSTREAM_SETTINGS_PATH = (
+    "agent_tools",
+    "mcp",
+    "upstream_tools",
+    "upstreams",
+)
+
 TOOL_SECTIONS: Dict[str, str] = {
     "submit_facility_report": "facility_report",
     "submit_facility_forecast": "facility_report",
@@ -25,66 +26,85 @@ TOOL_SECTIONS: Dict[str, str] = {
     "submit_ai_judgment_issue": "ai_judgment",
 }
 
-_REQUIRED_FIELDS: Dict[str, tuple] = {
+_REQUIRED_FIELDS: Dict[str, tuple[str, ...]] = {
     "facility_report": ("api_url", "timeout_seconds"),
     "dailypatrol": ("api_url", "timeout_seconds", "secret_key"),
     "ai_judgment": ("api_url", "timeout_seconds"),
 }
 
-_ENV_OVERRIDES: Dict[str, str] = {
-    "facility_report.api_url": "AGENTB_MCP_FACILITY_REPORT_API_URL",
-    "facility_report.timeout_seconds": "AGENTB_MCP_FACILITY_REPORT_TIMEOUT_SECONDS",
-    "dailypatrol.api_url": "AGENTB_MCP_DAILYPATROL_API_URL",
-    "dailypatrol.timeout_seconds": "AGENTB_MCP_DAILYPATROL_TIMEOUT_SECONDS",
-    "dailypatrol.secret_key": "AGENTB_MCP_DAILYPATROL_SECRET_KEY",
-    "ai_judgment.api_url": "AGENTB_MCP_AI_JUDGMENT_API_URL",
-    "ai_judgment.timeout_seconds": "AGENTB_MCP_AI_JUDGMENT_TIMEOUT_SECONDS",
-}
 
-_INT_FIELDS = {"timeout_seconds"}
-
-
-def config_file_path() -> Path:
-    configured = os.getenv(CONFIG_FILE_ENV)
+def setting_file_path() -> Path:
+    configured = os.getenv(SETTING_FILE_ENV)
     if configured:
         return Path(configured).expanduser()
-    return DEFAULT_CONFIG_FILE
+    return DEFAULT_SETTING_FILE
+
+
+def _nested_mapping(data: Any, path: tuple[str, ...]) -> Dict[str, Any]:
+    node = data
+    walked: list[str] = []
+    for key in path:
+        walked.append(key)
+        if not isinstance(node, dict) or key not in node:
+            raise ValueError(f"配置缺少字段: {'.'.join(walked)}")
+        node = node[key]
+    if not isinstance(node, dict):
+        raise ValueError(f"配置字段必须是对象: {'.'.join(path)}")
+    return node
+
+
+def _validate_secret(section: str, value: Any) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"配置段 {section} 缺少字段：secret_key")
+    if value.startswith("REPLACE_ME"):
+        raise ValueError(
+            f"配置段 {section}.secret_key 仍是占位符，请在 setting.json 中填写真实密钥"
+        )
 
 
 def load_config() -> Dict[str, Any]:
-    """读取并校验配置；缺文件、缺段、缺字段都直接抛错。"""
-    path = config_file_path()
+    """Load and validate upstream settings from the deployed setting.json."""
+    path = setting_file_path()
     if not path.is_file():
         raise FileNotFoundError(
-            f"上游工具 MCP 服务配置文件不存在：{path}"
-            f"（可用环境变量 {CONFIG_FILE_ENV} 指定，参考同目录 config.example.json）"
+            f"配置文件不存在：{path}（可通过环境变量 {SETTING_FILE_ENV} 指定）"
         )
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"配置文件不是合法 JSON：{path}: {exc}") from exc
+
+    upstreams = _nested_mapping(data, UPSTREAM_SETTINGS_PATH)
+    normalized: Dict[str, Dict[str, Any]] = {}
     for section_name, required in _REQUIRED_FIELDS.items():
-        section = data.get(section_name)
+        section = upstreams.get(section_name)
         if not isinstance(section, dict):
-            raise ValueError(f"配置缺少段：{section_name}（文件：{path}）")
+            raise ValueError(
+                f"配置缺少段：{'.'.join(UPSTREAM_SETTINGS_PATH)}.{section_name}"
+            )
         missing = [field for field in required if section.get(field) in (None, "")]
         if missing:
             raise ValueError(
-                f"配置段 {section_name} 缺少字段：{', '.join(missing)}（文件：{path}）"
+                f"配置段 {section_name} 缺少字段：{', '.join(missing)}"
             )
+        timeout = section["timeout_seconds"]
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError(f"配置段 {section_name}.timeout_seconds 必须是正数")
+        api_url = str(section["api_url"]).strip()
+        if not api_url.startswith(("http://", "https://")):
+            raise ValueError(f"配置段 {section_name}.api_url 必须是 HTTP(S) 地址")
+        normalized[section_name] = {
+            **section,
+            "api_url": api_url.rstrip("/"),
+            "timeout_seconds": int(timeout),
+        }
 
-    for dotted_key, env_name in _ENV_OVERRIDES.items():
-        raw_value = os.getenv(env_name)
-        if raw_value is None or raw_value == "":
-            continue
-        section_name, field = dotted_key.split(".", 1)
-        data[section_name][field] = (
-            int(raw_value) if field in _INT_FIELDS else raw_value
-        )
-
-    return data
+    _validate_secret("dailypatrol", normalized["dailypatrol"]["secret_key"])
+    return normalized
 
 
 def tool_config(tool_name: str) -> Dict[str, Any]:
-    """按 MCP 工具名取上游配置段。"""
     section_name = TOOL_SECTIONS.get(tool_name)
     if section_name is None:
         raise KeyError(f"未知的上游工具：{tool_name}")

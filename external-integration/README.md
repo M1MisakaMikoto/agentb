@@ -8,7 +8,7 @@
 | --- | --- |
 | `AgentB对外接入文档.md` | 主文档：接入地址、鉴权与实例契约、SSE 流式协议、会话/对话/工作区/计划/知识库接口、错误码、边界约束 |
 | `mcp/上游工具MCP服务说明.md` | AgentB 自带上游工具 MCP 服务：部署形态、配置、四个工具、可用性语义与验证命令 |
-| `mcp/upstream-tools-config.template.json` | 上游工具 MCP 服务的区域配置模板（部署前必须替换占位符） |
+| `mcp/上游工具MCP服务说明.md` | 统一 `setting.json` 中的 MCP 和业务上游配置结构（部署前必须替换占位符） |
 | `examples/quickstart.curl.md` | 生产口径 curl 示例：建会话 → 发对话 → 接流 → 取结果 → 回填问询 → 传文件 |
 | `examples/agentb_client.py` | Python 客户端示例（`httpx` 流式解析、心跳、断点续传、`awaiting_user_input` 回填、错误映射） |
 | `openapi.json` | 导出时刻的 OpenAPI 快照（字段级权威定义请以运行实例 `/openapi.json` 为准） |

@@ -15,45 +15,55 @@ Compose 部署（单机模式与平台模式都会启动该服务）：
 | 健康检查 | `curl -fsS http://127.0.0.1:8181/healthz` |
 | 资源限制 | 默认 `cpus=1.0`、`memory=1G`（可用 `AGENTB_MCP_CPU_LIMIT` / `AGENTB_MCP_MEMORY_LIMIT` 调整） |
 | 重启策略 | `unless-stopped` |
-| 卷 | 区域配置文件（只读挂载到 `/app/mcp-config/config.json`）+ 与 API 共享的 `agentb-workspaces` |
+| 卷 | 区域配置文件（只读挂载到 `/app/setting.json`）+ 与 API 共享的 `agentb-workspaces` |
 
 因此「部署 AgentB」即等于「带上上游工具 MCP 服务」，对接方无需单独部署。
 
-AgentB 侧的连接配置（`setting.json` → `agent_tools.mcp.upstream_tools`，非空环境变量优先）：
+AgentB 侧的连接配置全部来自共享 `setting.json` 的 `agent_tools.mcp.upstream_tools`：
 
-| 配置项 | 环境变量 | 默认 |
+| 配置项 | setting.json 字段路径 | 默认 |
 | --- | --- | --- |
-| `url` | `AGENTB_MCP_UPSTREAM_TOOLS_URL` | `http://agentb-mcp-upstream-tools:8181/mcp`（容器外/裸机为 `http://127.0.0.1:8181/mcp`） |
-| `timeout_seconds` | `AGENTB_MCP_UPSTREAM_TOOLS_TIMEOUT_SECONDS` | `60` |
-| `probe_timeout_seconds` | `AGENTB_MCP_UPSTREAM_TOOLS_PROBE_TIMEOUT_SECONDS` | `5` |
+| `url` | `agent_tools.mcp.upstream_tools.url` | `http://agentb-mcp-upstream-tools:8181/mcp`（容器外/裸机为 `http://127.0.0.1:8181/mcp`） |
+| `timeout_seconds` | `agent_tools.mcp.upstream_tools.timeout_seconds` | `60` |
+| `probe_timeout_seconds` | `agent_tools.mcp.upstream_tools.probe_timeout_seconds` | `5` |
 | `tools` | — | 登记到本系统的工具清单（默认 4 个；未登记的工具不暴露给模型） |
 | `tool_options` | — | 按工具的选项覆盖（如文件类参数、单工具超时） |
 
 ## 二、区域配置（新区域必改）
 
-MCP 服务**不读取** AgentB 的 settings 服务，只认自己的配置文件与环境变量：
+MCP 服务与 AgentB 后端挂载同一份 `setting.json`，业务上游配置统一放在 `agent_tools.mcp.upstream_tools.upstreams`：
 
-- 配置文件路径：容器内固定为 `/app/mcp-config/config.json`（由 `AGENTB_MCP_UPSTREAM_CONFIG` 指定）；
-- 宿主机文件由 `AGENTB_MCP_UPSTREAM_CONFIG_FILE` 决定，默认 `./WorkBranch/mcp_servers/upstream_tools/config.example.json`；
-- **默认值是示例文件，里面的地址与密钥都是占位值，部署前必须替换**，否则服务会在启动阶段直接报错退出。
+```json
+{
+  "agent_tools": {
+    "mcp": {
+      "upstream_tools": {
+        "upstreams": {
+          "facility_report": {
+            "api_url": "http://<报告系统>/",
+            "timeout_seconds": 30
+          },
+          "dailypatrol": {
+            "api_url": "http://<巡查系统>/",
+            "timeout_seconds": 30,
+            "secret_key": "<agent 回写密钥>"
+          },
+          "ai_judgment": {
+            "api_url": "http://<研判系统>/",
+            "timeout_seconds": 30
+          }
+        }
+      }
+    }
+  }
+}
+```
 
-字段与说明见 `upstream-tools-config.template.json`：
+容器内配置路径固定为 `/app/setting.json`，由 `AGENTB_SETTING_FILE` 指定；宿主机默认 `./setting.json`。
 
-| 段 | 必填字段 | 说明 |
-| --- | --- | --- |
-| `facility_report` | `api_url`、`timeout_seconds` | 报告上传与研判预测提交（同一系统） |
-| `dailypatrol` | `api_url`、`timeout_seconds`、`secret_key` | 巡查记录回写，密钥建议用环境变量注入 |
-| `ai_judgment` | `api_url`、`timeout_seconds` | AI 研判问题提交 |
+上游地址、超时和巡查密钥不再读取 MCP 专属环境变量。仅服务监听地址仍使用 `AGENTB_MCP_HOST` / `AGENTB_MCP_PORT`。
 
-环境变量覆盖（优先级高于配置文件，密钥建议只走环境变量）：
-
-| 环境变量 | 覆盖字段 |
-| --- | --- |
-| `AGENTB_MCP_FACILITY_REPORT_API_URL` / `AGENTB_MCP_FACILITY_REPORT_TIMEOUT_SECONDS` | `facility_report.*` |
-| `AGENTB_MCP_DAILYPATROL_API_URL` / `AGENTB_MCP_DAILYPATROL_TIMEOUT_SECONDS` / `AGENTB_MCP_DAILYPATROL_SECRET_KEY` | `dailypatrol.*` |
-| `AGENTB_MCP_AI_JUDGMENT_API_URL` / `AGENTB_MCP_AI_JUDGMENT_TIMEOUT_SECONDS` | `ai_judgment.*` |
-| `AGENTB_MCP_HOST` / `AGENTB_MCP_PORT` | 服务监听地址（默认 `127.0.0.1:8181`） |
-| `AGENTB_MCP_UPSTREAM_CONFIG` | 配置文件路径 |
+配置缺文件、缺段、缺字段或仍使用 `REPLACE_ME` 占位符时，服务会在启动阶段直接报错退出。
 
 ## 三、提供的 4 个工具
 
@@ -91,7 +101,7 @@ Compose：
 ```bash
 cp .env.compose.example .env.compose          # 至少设置 MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD / LLM_*
 # 准备区域配置并指向它
-AGENTB_MCP_UPSTREAM_CONFIG_FILE=/etc/agentb/mcp_upstream_tools.json
+AGENTB_SETTING_FILE=/etc/agentb/setting.json
 docker compose --env-file .env.compose -f compose.yml -f compose.standalone.yml up -d --build
 
 docker compose ps                              # agentb-mcp-upstream-tools 应为 healthy
@@ -103,19 +113,19 @@ docker compose exec agentb-mcp-upstream-tools curl -fsS http://127.0.0.1:8181/he
 裸机（无 Docker）：三个进程用统一脚本启动，脚本会先校验虚拟环境、区域配置与 gunicorn：
 
 ```bash
-AGENTB_MCP_UPSTREAM_CONFIG=/etc/agentb/mcp_upstream_tools.json \
+AGENTB_SETTING_FILE=/etc/agentb/setting.json \
     bash deploy/bare-metal/start-all.sh
 ```
 
-本地开发：`WorkBranch/run_dev.py` 默认随后端一起启动 MCP 服务，可用 `--no-mcp` 只启后端，或用 `--mcp-config <路径>` 指定区域配置（默认取 `AGENTB_MCP_UPSTREAM_CONFIG`，再退回 `WorkBranch/mcp_servers/upstream_tools/config.json`；两者都不存在时启动器会给出明确提示并退出）。
+本地开发：`WorkBranch/run_dev.py` 默认随后端一起启动 MCP 服务，可用 `--no-mcp` 只启后端，或用 `--setting-file <路径>` 指定区域配置（默认取 `AGENTB_SETTING_FILE`，再退回 `setting.json`；两者都不存在时启动器会给出明确提示并退出）。
 
 ## 七、排障
 
 | 现象 | 原因与处理 |
 | --- | --- |
-| 容器反复重启，日志报「配置文件不存在 / 配置缺少段 / 配置段缺少字段」 | 区域配置未替换或挂载路径不对；检查 `AGENTB_MCP_UPSTREAM_CONFIG_FILE` 与容器内 `/app/mcp-config/config.json` |
+| 容器反复重启，日志报「配置文件不存在 / 配置缺少段 / 配置段缺少字段」 | 区域配置未替换或挂载路径不对；检查 `AGENTB_SETTING_FILE` 与容器内 `/app/setting.json` |
 | `/healthz` 返回 503 且 `reason=config_invalid` | 配置文件在运行期被改坏或权限不可读 |
 | `/healthz` 返回 503 且 `reason=tools_missing` | 服务版本与内置工具不一致（应为 4 个工具），确认镜像与代码版本一致 |
-| `/health.mcp.available=false` | AgentB 连不上 MCP 服务：核对 `AGENTB_MCP_UPSTREAM_TOOLS_URL`、容器网络与服务健康状态 |
+| `/health.mcp.available=false` | AgentB 连不上 MCP 服务：核对 `agent_tools.mcp.upstream_tools.url`、容器网络与服务健康状态 |
 | 工具调用成功但上游报错 | 业务错误：检查区域配置里的上游地址、巡查密钥与上游系统日志；这类错误不会触发 `system_alert` |
 | 报告类工具报「文件不存在」 | 工作区卷未共享或文件路径不是工作区内的路径；确认 MCP 服务与 API 挂载了同一个 `agentb-workspaces` |

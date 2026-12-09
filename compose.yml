@@ -10,11 +10,9 @@ x-agentb-environment: &agentb-environment
   AGENTB_STREAM_MAXLEN: ${AGENTB_STREAM_MAXLEN:-10000}
   AGENTB_STREAM_RETENTION_SECONDS: ${AGENTB_STREAM_RETENTION_SECONDS:-86400}
   AGENTB_WORKSPACE_DIR: /app/workspaces
-  AGENTB_MCP_UPSTREAM_TOOLS_URL: ${AGENTB_MCP_UPSTREAM_TOOLS_URL:-http://agentb-mcp-upstream-tools:8181/mcp}
-  AGENTB_MCP_UPSTREAM_TOOLS_TIMEOUT_SECONDS: ${AGENTB_MCP_UPSTREAM_TOOLS_TIMEOUT_SECONDS:-60}
-  AGENTB_MCP_UPSTREAM_TOOLS_PROBE_TIMEOUT_SECONDS: ${AGENTB_MCP_UPSTREAM_TOOLS_PROBE_TIMEOUT_SECONDS:-5}
   AGENTB_RAG_META_DB: /app/rag-data/file_meta.sqlite3
   AGENTB_RAG_DOCS_ROOT: /app/rag-docs
+  AGENTB_SETTING_FILE: /app/setting.json
   AGENTB_EMBEDDING_DISABLED: ${AGENTB_EMBEDDING_DISABLED:-1}
   MYSQL_HOST: ${MYSQL_HOST:-mysql}
   MYSQL_PORT: ${MYSQL_PORT:-3306}
@@ -110,9 +108,9 @@ services:
     environment:
       AGENTB_MCP_HOST: 0.0.0.0
       AGENTB_MCP_PORT: "8181"
-      AGENTB_MCP_UPSTREAM_CONFIG: /app/mcp-config/config.json
+      AGENTB_SETTING_FILE: /app/setting.json
     volumes:
-      - ${AGENTB_MCP_UPSTREAM_CONFIG_FILE:-./WorkBranch/mcp_servers/upstream_tools/config.example.json}:/app/mcp-config/config.json:ro
+      - ${AGENTB_SETTING_FILE:-./.dev/setting.json}:/app/setting.json:ro
       - agentb-workspaces:/app/workspaces
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8181/healthz >/dev/null || exit 1"]

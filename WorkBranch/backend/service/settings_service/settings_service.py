@@ -106,7 +106,7 @@ DEFAULT_SETTINGS = {
         },
         "mcp": {
             "upstream_tools": {
-                "url": "http://127.0.0.1:8181/mcp",
+                "url": "http://agentb-mcp-upstream-tools:8181/mcp",
                 "timeout_seconds": 60,
                 "probe_timeout_seconds": 5,
                 "tools": [
@@ -121,6 +121,21 @@ DEFAULT_SETTINGS = {
                     },
                     "submit_facility_forecast": {
                         "file_args": ["reportFile"]
+                    }
+                },
+                "upstreams": {
+                    "facility_report": {
+                        "api_url": "http://127.0.0.1:8001",
+                        "timeout_seconds": 30
+                    },
+                    "dailypatrol": {
+                        "api_url": "http://127.0.0.1:8002",
+                        "timeout_seconds": 30,
+                        "secret_key": ""
+                    },
+                    "ai_judgment": {
+                        "api_url": "http://127.0.0.1:8080",
+                        "timeout_seconds": 30
                     }
                 }
             }
@@ -254,9 +269,6 @@ ENV_SETTING_MAPPINGS = {
     "agent_tools:sql:databases:BTManager:user": ("AGENT_SQL_BT_USER", str),
     "agent_tools:sql:databases:BTManager:password": ("AGENT_SQL_BT_PASSWORD", str),
     "agent_tools:skills:dir": ("AGENTB_SKILLS_DIR", str),
-    "agent_tools:mcp:upstream_tools:url": ("AGENTB_MCP_UPSTREAM_TOOLS_URL", str),
-    "agent_tools:mcp:upstream_tools:timeout_seconds": ("AGENTB_MCP_UPSTREAM_TOOLS_TIMEOUT_SECONDS", float),
-    "agent_tools:mcp:upstream_tools:probe_timeout_seconds": ("AGENTB_MCP_UPSTREAM_TOOLS_PROBE_TIMEOUT_SECONDS", float),
 }
 
 

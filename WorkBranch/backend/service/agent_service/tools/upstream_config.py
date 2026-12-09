@@ -1,8 +1,8 @@
 """上游特定工具的配置读取。
 
 报告上传 / 巡查记录 / AI 研判这几个上游工具已迁到项目内自建的 MCP 服务
-（WorkBranch/mcp_servers/upstream_tools），其 api_url、密钥、超时由该 MCP 服务
-自身的配置管理（config.json + 环境变量）提供，不再从后端 settings 服务读取。
+（WorkBranch/mcp_servers/upstream_tools），其 api_url、密钥、超时统一从
+setting.json 的 agent_tools.mcp.upstream_tools.upstreams 读取。
 """
 
 from __future__ import annotations

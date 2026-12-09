@@ -26,8 +26,8 @@ API 流程（两步）:
 
 注意:
     - regionId 由调用方通过工具参数传入，会通过 X-Region-Id 请求头发送
-    - 接口地址/超时由上游工具 MCP 服务自身配置管理
-      （WorkBranch/mcp_servers/upstream_tools/config.json，可用 AGENTB_MCP_* 环境变量覆盖）
+    - 接口地址/超时统一从 setting.json 的
+      agent_tools.mcp.upstream_tools.upstreams.facility_report 读取
 """
 import os
 import json
@@ -436,7 +436,7 @@ def execute_submit_facility_report(
     # 构建请求头（regionId 通过 X-Region-Id 传递）
     region_headers = {"X-Region-Id": str(region_id)}
 
-    # 上游配置由上游工具 MCP 服务自身管理（config.json / 环境变量）
+    # 上游配置统一来自 setting.json 的 MCP upstreams 节点
     upstream_cfg = upstream_tool_config("submit_facility_report")
     api_url = upstream_cfg["api_url"]
     timeout = int(upstream_cfg["timeout_seconds"])
@@ -608,7 +608,7 @@ def execute_submit_facility_forecast_report(
         logger.error(f"[设施预测报告] reportFile 处理失败: {docx_err}")
         return {"result": None, "error": docx_err}
 
-    # 上游配置由上游工具 MCP 服务自身管理（config.json / 环境变量）
+    # 上游配置统一来自 setting.json 的 MCP upstreams 节点
     upstream_cfg = upstream_tool_config("submit_facility_forecast")
     api_url = upstream_cfg["api_url"]
     timeout = int(upstream_cfg["timeout_seconds"])

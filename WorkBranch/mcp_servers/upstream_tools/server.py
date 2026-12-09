@@ -1,8 +1,8 @@
 """上游工具 MCP 服务（项目内自建，随项目部署的独立服务）。
 
 暴露 4 个上游特定工具：报告上传（研判/预测）、日常巡查记录、AI 研判问题。
-工具实现直接复用后端 WorkBranch/backend 下的既有 HTTP 逻辑，配置由本服务
-自身的 config.py 提供（不再读取后端 settings 服务）。
+工具实现直接复用后端 WorkBranch/backend 下的既有 HTTP 逻辑，配置统一从
+部署的 setting.json 只读加载。
 
 启动方式（streamable-http 传输）：
 
@@ -10,7 +10,7 @@
 
 环境变量：
     AGENTB_MCP_HOST / AGENTB_MCP_PORT          监听地址（默认 127.0.0.1:8181）
-    AGENTB_MCP_UPSTREAM_CONFIG                 配置文件路径（默认同目录 config.json）
+    AGENTB_SETTING_FILE                        统一配置文件路径（默认 /app/setting.json）
 """
 
 from __future__ import annotations

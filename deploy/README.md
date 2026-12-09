@@ -46,19 +46,16 @@ into the API. They are served by the bundled MCP service
 `agentb-mcp-upstream-tools` (`python -m mcp_servers.upstream_tools.server`,
 streamable-http on container port 8181, reachable only inside the Compose
 network). The API instances connect to it through
-`AGENTB_MCP_UPSTREAM_TOOLS_URL` (default
+`agent_tools.mcp.upstream_tools.url` (default
 `http://agentb-mcp-upstream-tools:8181/mcp`).
 
 Two things matter when onboarding a new region:
 
-1. **Its own configuration.** The MCP service never reads the backend settings
-   service. Mount a region-specific file at `/app/mcp-config/config.json`
-   (`AGENTB_MCP_UPSTREAM_CONFIG_FILE`, default
-   `./WorkBranch/mcp_servers/upstream_tools/config.example.json`) containing the
-   upstream `api_url`, `timeout_seconds`, and the daily-patrol `secret_key`.
-   Prefer `AGENTB_MCP_FACILITY_REPORT_API_URL`,
-   `AGENTB_MCP_DAILYPATROL_API_URL` / `AGENTB_MCP_DAILYPATROL_SECRET_KEY`, and
-   `AGENTB_MCP_AI_JUDGMENT_API_URL` for secrets.
+1. **One shared configuration file.** The backend and MCP service mount the
+   same `setting.json` at `/app/setting.json` (`AGENTB_SETTING_FILE`, default
+   `./setting.json`). Upstream URLs, timeouts and the daily-patrol secret live
+   under `agent_tools.mcp.upstream_tools.upstreams`. The MCP process reads this
+   file directly instead of instantiating the backend settings service.
 2. **A shared workspace volume.** The service mounts `agentb-workspaces` at the
    same path as the API containers because report files are passed as absolute
    paths inside the workspace.

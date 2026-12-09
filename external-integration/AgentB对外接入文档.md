@@ -327,8 +327,8 @@ stateDiagram-v2
 上游工具（设施报告上传、设施研判预测提交、日常巡查记录回写、AI 研判问题提交）由 AgentB 自建的 MCP 服务提供，**随 AgentB 一起部署**，不需要单独对接方部署：
 
 1. Compose 部署会在同一栈内启动服务 `agentb-mcp-upstream-tools`（`python -m mcp_servers.upstream_tools.server`，streamable-http，容器端口 8181），只在内网暴露、不发布宿主端口；单机模式与平台模式的编排文件都会带上它。
-2. AgentB 作为 MCP 客户端通过 `AGENTB_MCP_UPSTREAM_TOOLS_URL`（默认 `http://agentb-mcp-upstream-tools:8181/mcp`）连接；探活为后台任务，不阻塞 AgentB 启动。
-3. 该服务与 API 实例共享工作区卷（报告文件按工作区绝对路径传递），并把三个上游业务系统地址与巡查回写密钥收敛到自己那份配置里（见 `mcp/上游工具MCP服务说明.md`）。
+2. AgentB 作为 MCP 客户端通过 `agent_tools.mcp.upstream_tools.url`（默认 `http://agentb-mcp-upstream-tools:8181/mcp`）连接；探活为后台任务，不阻塞 AgentB 启动。
+3. 该服务与 API 实例共享工作区卷（报告文件按工作区绝对路径传递），并从同一份 `setting.json` 的 `agent_tools.mcp.upstream_tools.upstreams` 读取三个上游地址、超时和巡查密钥（见 `mcp/上游工具MCP服务说明.md`）。
 4. 服务**启动即校验配置**（缺文件/缺段/缺字段直接退出），健康检查为 `GET /healthz`，会同时校验配置与 4 个工具是否登记齐全，异常返回 `503`。
 5. 不可用时的语义：AgentB 正常启动，只在日志与 `/health.mcp` 告警；这 4 个工具不会出现在模型可见的工具协议中；调用期失败会如实失败并追加 `system_alert` 事件段，不做本地兜底。
 6. 方向说明：外部系统接入 AgentB 走本文件的 HTTP/SSE 接口；AgentB **不对外暴露 MCP server**，MCP 仅是 AgentB 调用上游业务系统的方式。

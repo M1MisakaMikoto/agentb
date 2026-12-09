@@ -11,7 +11,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 
-MCP_CONFIG_ENV = "AGENTB_MCP_UPSTREAM_CONFIG"
+SETTING_FILE_ENV = "AGENTB_SETTING_FILE"
 DEFAULT_MCP_HOST = "127.0.0.1"
 DEFAULT_MCP_PORT = 8181
 
@@ -34,11 +34,11 @@ def parse_args() -> argparse.Namespace:
         help="随后端一起启动上游工具 MCP 服务（默认开启，用 --no-mcp 关闭）",
     )
     parser.add_argument(
-        "--mcp-config",
+        "--setting-file",
         default=None,
         help=(
-            "上游工具 MCP 服务配置文件路径；默认取环境变量 "
-            f"{MCP_CONFIG_ENV} 或 WorkBranch/mcp_servers/upstream_tools/config.json"
+            "AgentB 统一配置文件路径；默认取环境变量 "
+            f"{SETTING_FILE_ENV} 或项目根目录 setting.json"
         ),
     )
     parser.add_argument("--mcp-host", default=DEFAULT_MCP_HOST)
@@ -81,22 +81,22 @@ def ensure_backend_runtime(python_executable: str) -> None:
         )
 
 
-def resolve_mcp_config_path(root_dir: Path, explicit: str | None) -> Path:
+def resolve_setting_file_path(workspace_root: Path, explicit: str | None) -> Path:
     if explicit:
         candidate = Path(explicit).expanduser()
     else:
-        env_value = os.getenv(MCP_CONFIG_ENV)
+        env_value = os.getenv(SETTING_FILE_ENV)
         candidate = (
             Path(env_value).expanduser()
             if env_value
-            else root_dir / "mcp_servers" / "upstream_tools" / "config.json"
+            else workspace_root / "setting.json"
         )
 
     if not candidate.is_file():
         raise RuntimeError(
-            f"MCP 服务配置文件不存在：{candidate}。"
-            f"请准备区域配置（参考 mcp_servers/upstream_tools/config.example.json），"
-            f"用 --mcp-config 指定，或设置环境变量 {MCP_CONFIG_ENV}；"
+            f"AgentB 配置文件不存在：{candidate}。"
+            f"请准备 setting.json，用 --setting-file 指定，"
+            f"或设置环境变量 {SETTING_FILE_ENV}；"
             f"确需只启后端请加 --no-mcp。"
         )
 
@@ -199,11 +199,13 @@ def main() -> int:
         python_executable = resolve_python(workspace_root)
         ensure_backend_runtime(python_executable)
 
-        mcp_config_path: Path | None = None
+        setting_file_path = resolve_setting_file_path(
+            workspace_root,
+            args.setting_file,
+        )
         if args.mcp:
-            mcp_config_path = resolve_mcp_config_path(root_dir, args.mcp_config)
             mcp_env = dict(os.environ)
-            mcp_env[MCP_CONFIG_ENV] = str(mcp_config_path)
+            mcp_env[SETTING_FILE_ENV] = str(setting_file_path)
             mcp_env["AGENTB_MCP_HOST"] = args.mcp_host
             mcp_env["AGENTB_MCP_PORT"] = str(args.mcp_port)
             mcp_command = [
@@ -212,7 +214,7 @@ def main() -> int:
                 "mcp_servers.upstream_tools.server",
             ]
             print_line(f"[launcher] starting upstream tools mcp service in {root_dir}")
-            print_line(f"[launcher] mcp config: {mcp_config_path}")
+            print_line(f"[launcher] shared setting file: {setting_file_path}")
             mcp_process, mcp_thread = start_process("mcp", mcp_command, root_dir, env=mcp_env)
             processes.append(("mcp", mcp_process, mcp_thread))
 
@@ -229,8 +231,15 @@ def main() -> int:
         if not args.no_reload:
             backend_command.append("--reload")
 
+        backend_env = dict(os.environ)
+        backend_env[SETTING_FILE_ENV] = str(setting_file_path)
         print_line(f"[launcher] starting backend in {backend_dir}")
-        backend_process, backend_thread = start_process("backend", backend_command, backend_dir)
+        backend_process, backend_thread = start_process(
+            "backend",
+            backend_command,
+            backend_dir,
+            env=backend_env,
+        )
         processes.append(("backend", backend_process, backend_thread))
 
         if not processes:

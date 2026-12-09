@@ -6,8 +6,8 @@
 
 API 流程:
 POST /dailypatrol/agent/add - Agent 回写巡查记录
-认证: agent-secret-key（由上游工具 MCP 服务自身配置管理，见
-      WorkBranch/mcp_servers/upstream_tools/config.json 的 dailypatrol.secret_key）
+认证: agent-secret-key（统一由 setting.json 的
+      agent_tools.mcp.upstream_tools.upstreams.dailypatrol.secret_key 提供）
 
 使用方法:
     submit_dailypatrol_record(
@@ -242,7 +242,7 @@ def execute_submit_dailypatrol_record(
             if field in dto and dto[field] is not None:
                 dto[field] = _coerce_numeric(dto[field])
 
-    # 上游配置由上游工具 MCP 服务自身管理（config.json / 环境变量）
+    # 上游配置统一来自 setting.json 的 MCP upstreams 节点
     upstream_cfg = upstream_tool_config("submit_dailypatrol_record")
     api_url = upstream_cfg["api_url"]
     timeout = int(upstream_cfg["timeout_seconds"])

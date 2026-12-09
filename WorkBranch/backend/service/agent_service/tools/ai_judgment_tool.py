@@ -15,8 +15,8 @@ AI 研判工具 - 用于向 AI 研判系统提交问题
 
 注意:
     - regionId 由调用方通过工具参数传入，会放入请求体中
-    - 接口地址/超时由上游工具 MCP 服务自身配置管理
-      （WorkBranch/mcp_servers/upstream_tools/config.json，可用 AGENTB_MCP_* 环境变量覆盖）
+    - 接口地址/超时统一从 setting.json 的
+      agent_tools.mcp.upstream_tools.upstreams.ai_judgment 读取
 """
 import json
 import logging
@@ -147,7 +147,7 @@ def execute_submit_ai_judgment_issue(
     if not title:
         return {"result": None, "error": "缺少必需参数: title (问题标题)"}
 
-    # 上游配置由上游工具 MCP 服务自身管理（config.json / 环境变量）
+    # 上游配置统一来自 setting.json 的 MCP upstreams 节点
     upstream_cfg = upstream_tool_config("submit_ai_judgment_issue")
     api_url = upstream_cfg["api_url"]
     timeout = int(upstream_cfg["timeout_seconds"])

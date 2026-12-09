@@ -72,19 +72,39 @@ def test_render_tool_params_requires_schema_properties():
 
 
 def test_upstream_config_requires_existing_file(monkeypatch, work_tmp_dir):
-    missing = work_tmp_dir / "config.json"
+    missing = work_tmp_dir / "setting.json"
     monkeypatch.setenv(upstream_cfg.CONFIG_FILE_ENV, str(missing))
 
     with pytest.raises(FileNotFoundError):
         upstream_cfg.load_config()
 
 
+def _upstream_payload(**overrides):
+    upstreams = {
+        "facility_report": {"api_url": "http://a", "timeout_seconds": 10},
+        "dailypatrol": {
+            "api_url": "http://b",
+            "timeout_seconds": 10,
+            "secret_key": "k",
+        },
+        "ai_judgment": {"api_url": "http://c", "timeout_seconds": 10},
+    }
+    upstreams.update(overrides)
+    return {
+        "agent_tools": {
+            "mcp": {
+                "upstream_tools": {
+                    "upstreams": upstreams,
+                }
+            }
+        }
+    }
+
+
 def _write_valid_config(monkeypatch, work_tmp_dir) -> Path:
-    config_file = work_tmp_dir / "config.json"
+    config_file = work_tmp_dir / "setting.json"
     config_file.write_text(
-        '{"facility_report": {"api_url": "http://a", "timeout_seconds": 10},'
-        ' "dailypatrol": {"api_url": "http://b", "timeout_seconds": 10, "secret_key": "k"},'
-        ' "ai_judgment": {"api_url": "http://c", "timeout_seconds": 10}}',
+        json.dumps(_upstream_payload()),
         encoding="utf-8",
     )
     monkeypatch.setenv(upstream_cfg.CONFIG_FILE_ENV, str(config_file))
@@ -92,11 +112,13 @@ def _write_valid_config(monkeypatch, work_tmp_dir) -> Path:
 
 
 def test_upstream_config_rejects_missing_field(monkeypatch, work_tmp_dir):
-    config_file = work_tmp_dir / "config.json"
+    config_file = work_tmp_dir / "setting.json"
     config_file.write_text(
-        '{"facility_report": {"api_url": "http://a"},'
-        ' "dailypatrol": {"api_url": "http://b", "timeout_seconds": 10, "secret_key": "k"},'
-        ' "ai_judgment": {"api_url": "http://c", "timeout_seconds": 10}}',
+        json.dumps(
+            _upstream_payload(
+                facility_report={"api_url": "http://a"},
+            )
+        ),
         encoding="utf-8",
     )
     monkeypatch.setenv(upstream_cfg.CONFIG_FILE_ENV, str(config_file))
@@ -105,33 +127,37 @@ def test_upstream_config_rejects_missing_field(monkeypatch, work_tmp_dir):
         upstream_cfg.load_config()
 
 
-def test_upstream_config_env_override(monkeypatch, work_tmp_dir):
-    config_file = work_tmp_dir / "config.json"
-    config_file.write_text(
-        '{"facility_report": {"api_url": "http://a", "timeout_seconds": 10},'
-        ' "dailypatrol": {"api_url": "http://b", "timeout_seconds": 10, "secret_key": "k"},'
-        ' "ai_judgment": {"api_url": "http://c", "timeout_seconds": 10}}',
-        encoding="utf-8",
-    )
-    monkeypatch.setenv(upstream_cfg.CONFIG_FILE_ENV, str(config_file))
+def test_upstream_config_uses_only_setting_file(monkeypatch, work_tmp_dir):
+    _write_valid_config(monkeypatch, work_tmp_dir)
     monkeypatch.setenv("AGENTB_MCP_DAILYPATROL_SECRET_KEY", "override-key")
     monkeypatch.setenv("AGENTB_MCP_AI_JUDGMENT_TIMEOUT_SECONDS", "77")
 
     data = upstream_cfg.load_config()
 
-    assert data["dailypatrol"]["secret_key"] == "override-key"
-    assert data["ai_judgment"]["timeout_seconds"] == 77
+    assert data["dailypatrol"]["secret_key"] == "k"
+    assert data["ai_judgment"]["timeout_seconds"] == 10
     assert upstream_cfg.tool_config("submit_facility_forecast")["api_url"] == "http://a"
 
 
-def test_example_config_ships_placeholder_secret():
+def test_setting_rejects_placeholder_secret(monkeypatch, work_tmp_dir):
     """模板不得携带看起来可用的巡查回写密钥，避免新区域直接沿用。"""
-    example_path = Path(upstream_cfg.DEFAULT_CONFIG_FILE).with_name("config.example.json")
-    example = json.loads(example_path.read_text(encoding="utf-8"))
+    config_file = work_tmp_dir / "setting.json"
+    config_file.write_text(
+        json.dumps(
+            _upstream_payload(
+                dailypatrol={
+                    "api_url": "http://b",
+                    "timeout_seconds": 10,
+                    "secret_key": "REPLACE_ME",
+                }
+            )
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(upstream_cfg.CONFIG_FILE_ENV, str(config_file))
 
-    secret = example["dailypatrol"]["secret_key"]
-    assert secret.startswith("REPLACE_ME")
-    assert "AGENTB_MCP_DAILYPATROL_SECRET_KEY" in secret
+    with pytest.raises(ValueError, match="占位符"):
+        upstream_cfg.load_config()
 
 
 def test_mcp_server_startup_fails_fast_without_config(monkeypatch, work_tmp_dir):
