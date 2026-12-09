@@ -40,7 +40,7 @@ def execute_rag_search(tool_args: dict) -> dict:
         if response.error:
             return {"result": None, "error": response.error.message}
 
-        chunks = response.chunks or []
+        chunks = response.items or []
         if not chunks:
             return {"result": "知识库中未找到相关内容。", "error": None}
 

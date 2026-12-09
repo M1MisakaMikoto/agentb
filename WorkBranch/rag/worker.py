@@ -8,6 +8,7 @@ import time
 from threading import Event, Thread
 
 from rag.service.ingestion import IngestionService
+from rag.DAO.file_meta_dao import FileMetaDAO
 from rag.service.ingestion.redis_queue import redis_key
 
 
@@ -47,6 +48,7 @@ class RagWorker:
         self._processing_key = redis_key("queue:rag:processing")
         self._stop = Event()
         self._service = IngestionService()
+        FileMetaDAO(self._service.meta_db).ensure_schema()
 
     def enqueue_recoverable_jobs(self) -> None:
         for value in self._redis.lrange(self._processing_key, 0, -1):

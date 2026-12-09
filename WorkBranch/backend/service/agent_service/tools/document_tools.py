@@ -2778,7 +2778,11 @@ def _redirect_to_workspace(file_path: str) -> str:
     return file_path
 
 
-def execute_document(tool_args: dict, conversation_id: Optional[str] = None) -> dict:
+def execute_document(
+    tool_args: dict,
+    conversation_id: Optional[str] = None,
+    message_context: Optional[dict] = None,
+) -> dict:
     operation = tool_args.get("operation")
     file_path = tool_args.get("file_path")
     
@@ -2793,6 +2797,21 @@ def execute_document(tool_args: dict, conversation_id: Optional[str] = None) -> 
         return _make_result(error=f"无效操作类型: {operation}，支持: {'|'.join(sorted(valid_ops))}")
     
     print(f"[Tool] document [{operation}] {file_path}")
+
+    if message_context:
+        workspace_id = message_context.get("workspace_id")
+        workspace_service = message_context.get("workspace_service")
+        if not workspace_id or not workspace_service:
+            return _make_result(error="缺少工作区上下文，无法访问文档")
+        allowed, resolved_or_error = workspace_service.resolve_path(
+            workspace_id,
+            file_path,
+        )
+        if not allowed:
+            return _make_result(error=resolved_or_error)
+        file_path = resolved_or_error
+    else:
+        file_path = _redirect_to_workspace(file_path)
     
     if operation != "w":
         if not os.path.exists(file_path):

@@ -470,6 +470,7 @@ def _make_executor_factories() -> dict:
                 conversation_id=(ctx.get("message_context") or {}).get(
                     "conversation_id"
                 ),
+                message_context=ctx.get("message_context"),
             )
         ),
         "sql_query": lambda ctx: (

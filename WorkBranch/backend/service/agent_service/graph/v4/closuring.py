@@ -143,11 +143,16 @@ def _extract_json(text: str) -> Optional[dict]:
     return data if isinstance(data, dict) else None
 
 
+def _has_non_empty_final_reply(state: AgentState) -> bool:
+    for key in ("pending_final_text", "final_reply"):
+        value = state.get(key)
+        if isinstance(value, str) and value.strip():
+            return True
+    return False
+
+
 def _build_feedback_check_prompt(state: AgentState, settings_service=None) -> str:
-    final_reply_present = (
-        state.get("pending_final_text") is not None
-        or state.get("final_reply") is not None
-    )
+    final_reply_present = _has_non_empty_final_reply(state)
     records = []
     for r in state.get("tool_records") or []:
         if isinstance(r, dict) and r.get("call_seq") is not None:
@@ -194,10 +199,7 @@ def create_closuring_node(llm_service=None, settings_service=None, message_conte
             )
             return {"closure_rounds": closure_rounds, "_route_target": "finalize"}
 
-        has_final_reply = (
-            state.get("pending_final_text") is not None
-            or state.get("final_reply") is not None
-        )
+        has_final_reply = _has_non_empty_final_reply(state)
         if not has_final_reply:
             return {
                 "closure_rounds": closure_rounds,

@@ -893,6 +893,16 @@ class ClosuringNodeTest(unittest.TestCase):
         fast_cls.assert_not_called()
 
     @patch("service.agent_service.service.llm_service.FastLLMService")
+    def test_empty_final_reply_returns_to_reasoning_without_llm(self, fast_cls):
+        out = self._node()(_base_state(
+            pending_final_text="",
+            final_reply="",
+        ))
+
+        self.assertEqual(out["_route_target"], "reasoning")
+        fast_cls.assert_not_called()
+
+    @patch("service.agent_service.service.llm_service.FastLLMService")
     def test_false_missing_reply_claim_cannot_return_to_reasoning(self, fast_cls):
         fast_cls.return_value.chat.return_value = (
             '{"passed": false, "failure_kind": "missing_final_reply", '
