@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+set -eu
+
+: "${AGENTB_BLACKBOX_BASE_URL:?AGENTB_BLACKBOX_BASE_URL is required}"
+: "${AGENTB_BLACKBOX_USER_ID:?AGENTB_BLACKBOX_USER_ID is required}"
+: "${AGENTB_BLACKBOX_TENANT_ID:?AGENTB_BLACKBOX_TENANT_ID is required}"
+
+export AGENTB_BLACKBOX_RESULTS_DIR="${AGENTB_BLACKBOX_RESULTS_DIR:-/results}"
+export AGENTB_BLACKBOX_RUN_ID="${AGENTB_BLACKBOX_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')}"
+export AGENTB_BLACKBOX_SOURCE_COMMIT="${AGENTB_BLACKBOX_SOURCE_COMMIT:-unknown}"
+export AGENTB_BLACKBOX_TRACE_ROOT="${AGENTB_BLACKBOX_TRACE_ROOT:-/agentb-logs/llm_decision_trace}"
+export AGENTB_BLACKBOX_REQUIRE_TRACES="${AGENTB_BLACKBOX_REQUIRE_TRACES:-1}"
+export AGENTB_BLACKBOX_PACKAGE_RESULTS="${AGENTB_BLACKBOX_PACKAGE_RESULTS:-1}"
+
+RUN_DIR="$AGENTB_BLACKBOX_RESULTS_DIR/$AGENTB_BLACKBOX_RUN_ID"
+mkdir -p "$RUN_DIR"
+
+echo "AgentB blackbox run_id=$AGENTB_BLACKBOX_RUN_ID"
+echo "Results: $RUN_DIR"
+
+TEST_EXIT_CODE=0
+python -m pytest \
+  --junitxml="$RUN_DIR/junit.xml" \
+  "$@" || TEST_EXIT_CODE=$?
+
+export AGENTB_BLACKBOX_PYTEST_EXIT_CODE="$TEST_EXIT_CODE"
+
+if [ "$AGENTB_BLACKBOX_PACKAGE_RESULTS" = "1" ]; then
+  python /opt/blackbox/finalize.py || FINALIZE_EXIT_CODE=$?
+else
+  FINALIZE_EXIT_CODE=0
+fi
+
+if [ "$TEST_EXIT_CODE" -ne 0 ]; then
+  exit "$TEST_EXIT_CODE"
+fi
+exit "${FINALIZE_EXIT_CODE:-0}"
